@@ -104,6 +104,8 @@ At runtime:
 
 Other YAML sections (`backlash_test`, `friction_test`) are used by
 `actuator_test`/`backlash_test`, not by `demo`.
+Hardware setup and test conditions for the backlash endurance test are in
+`raipal_soem/BACKLASH_TEST.md`.
 
 ## Actuator Bring-Up (from zero knowledge)
 This project uses the `EthercatActuator` class (`raipal_soem/include/ethercat_actuator.hpp`)
