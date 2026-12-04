@@ -48,3 +48,7 @@
 ## Configuration & Safety Notes
 - Hardware-specific configuration lives in `raipal_soem/src/config.yaml`; keep test parameters and output paths updated.
 - EtherCAT tests interact with real hardware; call out any changes that affect device states or motion control.
+
+## Working Context
+- The user works from more than one machine (Ubuntu/Windows dual boot, web), so local agent memory is not shared between them.
+- Keep ongoing test status, decisions, unconfirmed values, and next steps in Markdown files in the repo (e.g., `raipal_soem/BACKLASH_TEST.md`), update them when results or decisions change, and push them to GitHub so they can be read from anywhere.
