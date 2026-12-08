@@ -49,7 +49,9 @@
 
 ## 진행 기록
 - 2026-12-08: EtherCAT 연결 확인 (`enx1c860b2bc13c`, 100 Mb/s, 슬레이브 1대 `dongdrive_app`, SAFE-OP 정상).
-  backlash 시운전 설정(`backlash_trial.yaml`) 준비, 실기 실행 전
+  backlash 시운전 설정(`backlash_trial.yaml`) 준비, 실기 실행 전.
+  백래시와 별개로 먼저 `endurance_t10_trial.yaml`(정격 10%, 0→360°→0 한 사이클, 백래시 측정 없음)로
+  원판 단 상태 첫 구동을 해보기로 함. 이상 없으면 20% → … 순으로 올림
 
 ## 아직 안 정해진 것
 - 드라이버 OVP 전압, 내장 회생저항, 버스 용량 (사수·선배에게 물을 것)

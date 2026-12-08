@@ -74,6 +74,7 @@ struct Cfg {
     double limit_deg      = 0.2;      // 출력축 백래시가 이 이상이면 종료
 
     // ---- 백래시 측정 일정
+    int    measure_backlash    = 1;   // 0 = 백래시 측정을 전혀 안 함 (구동만 시운전할 때)
     int    measure_first_every = 100;
     int    measure_first_until = 1000;
     int    measure_later_every = 200;
@@ -128,7 +129,7 @@ static Cfg load_cfg(const char* path) {
     RD(stop_speed_frac, double); RD(accel_end_frac, double); RD(finish_tolerance, int); RD(cruise_kp, double); RD(cruise_torque_max, double); RD(rev_timeout_s, double); RD(settle_s, double); RD(full_rev_torque, int); RD(bb_revs, int); RD(run_peak, int); RD(bb_taper_frac, double);
     RD(total_cycles, int); RD(trace_cycles, int); RD(trace_file, std::string); RD(run_cycles_limit, int); RD(max_run_minutes, double);
     RD(limit_deg, double);
-    RD(measure_first_every, int); RD(measure_first_until, int); RD(measure_later_every, int);
+    RD(measure_backlash, int); RD(measure_first_every, int); RD(measure_first_until, int); RD(measure_later_every, int);
     RD(bl_num_positions, int); RD(bl_move_speed_cps, double); RD(bl_settle_s_x10, int);
     RD(bl_torque_mag, int); RD(bl_flip_ms, int); RD(bl_measure_time_s, double);
     RD(bl_torque_hard_limit, int); RD(bl_max_vibration_travel, int); RD(bl_skip_halves, int);
@@ -681,6 +682,7 @@ static void save_state(const Cfg& c, const State& s) {
 }
 
 static bool measure_due(const Cfg& c, int cycle) {
+    if (!c.measure_backlash) return false;
     return cycle <= c.measure_first_until ? cycle % c.measure_first_every == 0
                                           : cycle % c.measure_later_every == 0;
 }
