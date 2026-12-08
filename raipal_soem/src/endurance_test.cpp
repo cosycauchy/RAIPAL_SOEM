@@ -65,6 +65,8 @@ struct Cfg {
     int    run_peak        = 1;       // 1 = 한 사이클에 최대 토크 정/역도 포함, 0 = 정격 토크 정/역만
     int    bb_revs         = 2;       // 위 방식에서 한 번 움직이는 거리 (바퀴). 2 = 360도 가속 + 반대 토크로 360도 감속 (총 720도), 1 = 180도 + 180도
     double bb_taper_frac  = 0.08;     // 위 방식에서 감속 끝부분(최고 속도의 이 비율 아래)만 토크를 속도에 비례해 줄임
+    int    bb_coast        = 0;       // 1 = 감속 토크를 걸지 않음. 가속 거리(bb_revs/2 바퀴)만큼 가속한 뒤 토크 0으로 놔둬 마찰로 멈추게 함.
+                                      //     멈춘 자리에서 반대 방향으로 같은 방식. 목표 위치로 되돌리지 않음 (회생 확인용)
 
     // ---- 종료 조건 / 이어하기
     int    trace_cycles   = 1;        // 처음 N사이클은 모터 움직임을 trace_file 에 기록 (0 = 안 함)
@@ -126,7 +128,7 @@ static Cfg load_cfg(const char* path) {
     RD(torque_rated, int); RD(torque_peak, int); RD(torque_scale, double);
     RD(torque_hard_limit, int); RD(motor_rated_nm, double);
     RD(cruise_rpm_out, double); RD(abort_rpm_out, double); RD(decel_margin, double);
-    RD(stop_speed_frac, double); RD(accel_end_frac, double); RD(finish_tolerance, int); RD(cruise_kp, double); RD(cruise_torque_max, double); RD(rev_timeout_s, double); RD(settle_s, double); RD(full_rev_torque, int); RD(bb_revs, int); RD(run_peak, int); RD(bb_taper_frac, double);
+    RD(stop_speed_frac, double); RD(accel_end_frac, double); RD(finish_tolerance, int); RD(cruise_kp, double); RD(cruise_torque_max, double); RD(rev_timeout_s, double); RD(settle_s, double); RD(full_rev_torque, int); RD(bb_revs, int); RD(run_peak, int); RD(bb_taper_frac, double); RD(bb_coast, int);
     RD(total_cycles, int); RD(trace_cycles, int); RD(trace_file, std::string); RD(run_cycles_limit, int); RD(max_run_minutes, double);
     RD(limit_deg, double);
     RD(measure_backlash, int); RD(measure_first_every, int); RD(measure_first_until, int); RD(measure_later_every, int);
@@ -146,6 +148,7 @@ static Cfg load_cfg(const char* path) {
     if (c.torque_rated <= 0 || c.torque_peak <= 0) bad("torque_rated/torque_peak 는 양수");
     if (c.cruise_rpm_out <= 0 || c.cruise_rpm_out >= c.abort_rpm_out) bad("cruise_rpm_out < abort_rpm_out 이어야 함");
     if (c.bb_revs < 1 || c.bb_revs > 3) bad("bb_revs 는 1~3");
+    if (c.bb_coast && !c.full_rev_torque) bad("bb_coast 는 full_rev_torque: 1 에서만");
     if (c.period_us < 100) bad("period_us >= 100");
     if (c.bl_num_positions < 1 || c.bl_flip_ms < 1 || c.bl_move_speed_cps <= 0) bad("bl_* 값 범위 확인");
     if (std::abs(c.bl_torque_mag) > c.bl_torque_hard_limit) bad("bl_torque_mag > bl_torque_hard_limit");
@@ -360,8 +363,12 @@ static bool run_rev_bb(Rig& r, int32_t to, int torque_units, RevStats& st, int t
                 d_est = v_sw * v_sw / (2.0 * a_est);
                 dec_done0 = done; dec_t0 = clk::now();
                 st.acc_deg = c.deg_from_counts(done);
-                r.cmd.target_tor = static_cast<int16_t>(-dir * T);
+                r.cmd.target_tor = c.bb_coast ? 0 : static_cast<int16_t>(-dir * T);
             }
+        } else if (c.bb_coast) {                                 // 감속 토크 없이 마찰로 멈추기를 기다림
+            r.cmd.target_tor = 0;
+            stop_cnt = (v_med <= 0.03 * vpk) ? stop_cnt + 1 : 0;
+            if (stop_cnt >= 4) { dec_reason = "관성 정지"; break; }
         } else {
             const double t_dec = std::chrono::duration<double>(clk::now() - dec_t0).count();
             const double t_exp = v_sw / a_est;
@@ -379,6 +386,15 @@ static bool run_rev_bb(Rig& r, int32_t to, int torque_units, RevStats& st, int t
     const double done_stop = (double(r.fb.pos) - from) * dir;
     st.left_deg = c.deg_from_counts(dist - done_stop);
     st.dec_ms = std::chrono::duration<double>(clk::now() - dec_t0).count() * 1000.0;
+    if (c.bb_coast) {                                            // 목표로 되돌리지 않고 멈춘 자리에서 끝
+        r.cmd.target_tor = 0;
+        r.phase_tag = tag_base + 3;
+        std::printf("  관성 정지: 가속 %.0f도, 토크 0으로 %.0f도 더 돌고 %.1f초 만에 멈춤\n",
+                    st.acc_deg, c.deg_from_counts(done_stop - d_acc), st.dec_ms / 1000.0);
+        const auto t = clk::now();
+        while (clk::now() - t < std::chrono::duration<double>(c.settle_s)) if (!r.tick()) return false;
+        return true;
+    }
     if (dec_ok && d_acc > 0) {                                   // 남은 거리만큼 뒤집는 위치를 옮긴다 (감속이 가속보다 길거나 짧아도 맞춤)
         const double k = std::max(done_stop - d_acc, 1.0) / d_acc;
         const double want = (d_acc + (dist - done_stop) / (1.0 + k)) / dist;
@@ -531,8 +547,11 @@ static bool run_cycle(Rig& r, int32_t origin, CycleStats& cs, double* scales) {
             if (!pause_if_hot(r, cs.paused_s)) return false;
             RevStats st;
             const int slot = static_cast<int>(&ph - phases) * 2 + k;
-            const int32_t tgt = (k == 0) ? far : origin;
-            const bool ok = r.cfg.full_rev_torque ? run_rev_bb(r, tgt, ph.torque, st, slot * 10, scales[slot])
+            int32_t tgt = (k == 0) ? far : origin;
+            double coast_sw = 0.5;                                // 관성 정지 방식: 멈춘 자리에서 bb_revs 바퀴 앞을 목표로 잡고 그 절반만 가속
+            if (r.cfg.bb_coast)
+                tgt = r.fb.pos + (k == 0 ? 1 : -1) * static_cast<int32_t>(std::lround(r.cfg.out_rev_counts() * revs));
+            const bool ok = r.cfg.full_rev_torque ? run_rev_bb(r, tgt, ph.torque, st, slot * 10, r.cfg.bb_coast ? coast_sw : scales[slot])
                                                   : run_rev(r, tgt, ph.torque, st, slot * 10, scales[slot]);
             if (!ok) return false;
             cs.left_deg = std::max(cs.left_deg, std::abs(st.left_deg));
