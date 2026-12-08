@@ -70,6 +70,7 @@ struct Cfg {
 
     // ---- 종료 조건 / 이어하기
     int    trace_cycles   = 1;        // 처음 N사이클은 모터 움직임을 trace_file 에 기록 (0 = 안 함)
+    int    trace_every    = 1;        // 몇 틱마다 한 줄 기록할지 (1 = 매 틱 0.5 ms). 감속·마무리 구간은 이 값과 상관없이 매 틱
     int    total_cycles   = 3000;
     int    run_cycles_limit = 0;      // 이번 실행에서 돌릴 최대 사이클 (0 = 제한 없음)
     double max_run_minutes  = 60;     // 이번 실행 최대 시간 (0 = 제한 없음)
@@ -129,7 +130,7 @@ static Cfg load_cfg(const char* path) {
     RD(torque_hard_limit, int); RD(motor_rated_nm, double);
     RD(cruise_rpm_out, double); RD(abort_rpm_out, double); RD(decel_margin, double);
     RD(stop_speed_frac, double); RD(accel_end_frac, double); RD(finish_tolerance, int); RD(cruise_kp, double); RD(cruise_torque_max, double); RD(rev_timeout_s, double); RD(settle_s, double); RD(full_rev_torque, int); RD(bb_revs, int); RD(run_peak, int); RD(bb_taper_frac, double); RD(bb_coast, int);
-    RD(total_cycles, int); RD(trace_cycles, int); RD(trace_file, std::string); RD(run_cycles_limit, int); RD(max_run_minutes, double);
+    RD(total_cycles, int); RD(trace_cycles, int); RD(trace_every, int); RD(trace_file, std::string); RD(run_cycles_limit, int); RD(max_run_minutes, double);
     RD(limit_deg, double);
     RD(measure_backlash, int); RD(measure_first_every, int); RD(measure_first_until, int); RD(measure_later_every, int);
     RD(bl_num_positions, int); RD(bl_move_speed_cps, double); RD(bl_settle_s_x10, int);
@@ -150,6 +151,7 @@ static Cfg load_cfg(const char* path) {
     if (c.bb_revs < 1 || c.bb_revs > 3) bad("bb_revs 는 1~3");
     if (c.bb_coast && !c.full_rev_torque) bad("bb_coast 는 full_rev_torque: 1 에서만");
     if (c.period_us < 100) bad("period_us >= 100");
+    if (c.trace_every < 1) bad("trace_every >= 1");
     if (c.bl_num_positions < 1 || c.bl_flip_ms < 1 || c.bl_move_speed_cps <= 0) bad("bl_* 값 범위 확인");
     if (std::abs(c.bl_torque_mag) > c.bl_torque_hard_limit) bad("bl_torque_mag > bl_torque_hard_limit");
     if (c.measure_first_every < 1 || c.measure_later_every < 1) bad("measure_*_every >= 1");
@@ -180,6 +182,12 @@ struct Rig {
     double  ts[NS]{}; int32_t ps[NS]{}; int ns = 0, head = 0;
 
     static double now_s() { return std::chrono::duration<double>(clk::now().time_since_epoch()).count(); }
+    // trace 한 줄: 시간, 구간, 위치, 목표, 토크 명령, 실제 토크, 모드, rpm, 온도, 드라이버 속도값, 상태, 에러 코드, wkc
+    void write_trace(int wkc) {
+        std::fprintf(trace, "%.4f,%d,%d,%d,%d,%d,%d,%.1f,%d,%d,%d,%d,%d\n", now_s() - trace_t0, phase_tag, fb.pos, cmd.target_pos,
+                     cmd.target_tor, fb.tor, cmd.mode, cfg.rpm_from_cps(speed_cps()), fb.temp,
+                     fb.vel, fb.status, fb.error, wkc);
+    }
 
     // 한 번 주고받기. 통신/고장/온도/중단 검사까지. false = 중단해야 함
     bool tick() {
@@ -197,11 +205,11 @@ struct Rig {
             temp_max = std::max<int>(temp_max, fb.temp);
             ts[head] = now_s(); ps[head] = fb.pos;
             head = (head + 1) % NS; ns = std::min(ns + 1, NS);
-            if (trace && ((++trace_n % 4 == 0) || (phase_tag % 10) >= 2))
-                std::fprintf(trace, "%.4f,%d,%d,%d,%d,%d,%d,%.1f,%d\n", now_s() - trace_t0, phase_tag, fb.pos, cmd.target_pos,
-                             cmd.target_tor, fb.tor, cmd.mode, cfg.rpm_from_cps(speed_cps()), fb.temp);
-        } else if (++wkc_fail > 200) {
-            err = "EtherCAT 통신 끊김";
+            if (trace && ((++trace_n % cfg.trace_every == 0) || (phase_tag % 10) >= 2))
+                write_trace(wkc);
+        } else {
+            if (trace) write_trace(wkc);                   // 통신이 빠진 틱도 남김 (wkc 가 작고 나머지는 직전 값)
+            if (++wkc_fail > 200) err = "EtherCAT 통신 끊김";
         }
         if (g_stop) err = "사용자 중단(Ctrl+C)";
         // 일정한 주기로 돈다 (통신이 늦어 밀리면 따라잡으려고 서두르지 않고 지금부터 다시 센다)
@@ -794,7 +802,7 @@ int main(int argc, char** argv) {
         FILE* tf = nullptr;
         if (cfg.trace_cycles > 0 && (tf = std::fopen(cfg.path(cfg.trace_file).c_str(), "w"))) {
             std::setvbuf(tf, nullptr, _IOLBF, 0);       // 중간에 멈춰도 마지막까지 남도록 한 줄씩 저장
-            std::fputs("t_s,tag,pos,target_pos,cmd_tor,tor,mode,rpm,temp\n", tf);
+            std::fputs("t_s,tag,pos,target_pos,cmd_tor,tor,mode,rpm,temp,vel,status,error,wkc\n", tf);
             r.trace_t0 = Rig::now_s();
         }
         int ran = 0;
