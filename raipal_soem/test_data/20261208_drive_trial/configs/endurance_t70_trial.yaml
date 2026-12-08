@@ -1,0 +1,78 @@
+# 15 kg×2 원판 시운전 3단계: 정격 70%, 360도 풀가속 + 360도 풀감속 (0 -> 720도 -> 0) 한 사이클, 백래시 측정 없음 (30% 결과: J 약 3.45, 마찰 약 1.1 Nm)
+#   360도 동안 +토크로 가속, 360도 동안 -토크로 감속 (bb_revs: 2, 본 시험과 같은 거리). 돌아올 때도 같은 방식
+#   예상 (J 3.45, 마찰 1.2 Nm): 전환 때 약 56 rpm, 운동에너지 약 58 J → 감속 때 회생으로 PSU 전압이 오름 (예전 10 kg 원판 80 rpm 에서 60 V 까지 올라 드라이버 꺼짐)
+#   trace 의 rpm 은 실제보다 1.5배쯤 튀어서 속도 한도를 여유 있게 둠
+#   rev_trace.csv 에 한 사이클 전체가 기록됨
+#
+# 토크 단위: 1000 = 정격 토크 (모터 0.53 Nm = 출력 15 Nm)
+# 위치 단위: 모터 엔코더 카운트
+# 상태 파일이 실행 폴더에 남으니 빈 폴더에서 실행할 것 (남아 있으면 이어하기로 바로 끝남)
+
+endurance_test:
+  gear_ratio: 28.35
+  counts_per_rev: 65536        # 선배 코드로 추정한 값 → 선배에게 확인할 것
+  period_us: 500
+
+  # ---- 사이클: 정격 구간(정/역 1바퀴) + 최대 구간(정/역 1바퀴)
+  torque_rated: 1000           # 정격 토크 구간 (출력 약 15 Nm)
+  torque_peak: 3250            # 최대 토크 구간 (출력 약 48.8 Nm)
+  torque_scale: 0.7            # 정격의 70% (출력 약 10.5 Nm)
+  torque_hard_limit: 3400      # 코드가 절대 넘기지 않는 토크
+  motor_rated_nm: 0.53         # 화면에 출력 토크 환산해서 보여줄 때만 사용
+  cruise_rpm_out: 20           # 이 설정(full_rev_torque: 1)에서는 안 씀. abort_rpm_out 보다 작아야 해서 낮춤
+  abort_rpm_out: 75            # 이 속도를 넘으면 즉시 정지 (예상 56 rpm, 표시값은 15% 정도 튐)
+  cruise_kp: 500               # 일정 속도 구간에서 속도를 유지하려고 거는 토크의 세기 (마찰 보상)
+  cruise_torque_max: 100       # 그 토크의 최대값 (약 1.5 Nm)
+  accel_end_frac: 0.92         # 일정 속도의 92%에 도달하면 가속 토크를 끈다
+  finish_tolerance: 3000       # 한 바퀴 끝에서 이 정도(출력 약 0.6도) 안이면 도착으로 본다
+  decel_margin: 1.5            # 감속을 목표보다 50% 일찍 시작하고 남은 건 위치 모드로 맞춘다
+  stop_speed_frac: 0.05
+  rev_timeout_s: 30            # 관성이 크고 낮은 토크로 시험하면 한 바퀴가 8초 넘게 걸린다
+  settle_s: 0.15               # 한 바퀴 끝나고 멈춰 있는 시간
+  full_rev_torque: 1           # 1 = 같은 크기 토크로 가속 후 반대 방향 같은 크기 토크로 감속. cruise_* 값은 쓰지 않는다
+  run_peak: 0                  # 0 = 정격 토크 정/역만 (사수 확인 2026-11-09), 1 = 최대 토크 정/역도 포함
+  bb_revs: 2                   # 2 = 360도 가속 + 360도 감속 (0 -> 720도 -> 0)
+  bb_taper_frac: 0.08          # 감속 끝(최고 속도의 8% 아래)에서만 토크를 속도에 비례해 줄인다
+
+  # ---- 종료 조건 / 이어하기
+  trace_cycles: 1              # 처음 1사이클은 모터 움직임을 rev_trace.csv 에 기록 (문제 원인 찾기용, 0 = 안 함)
+  total_cycles: 3000
+  run_cycles_limit: 1          # 한 사이클(정 1번 + 역 1번)만
+  max_run_minutes: 5           # 이번 실행 최대 시간. 지나면 현재 사이클 끝내고 멈춤 (0 = 제한 없음)
+  limit_deg: 0.2               # 출력축 백래시가 이 이상이면 종료
+
+  # ---- 백래시 측정 일정: 0, 100, ..., 1000, 이후 200마다
+  measure_backlash: 0          # 백래시 측정 안 함 (구동만 확인)
+  measure_first_every: 1000
+  measure_first_until: 1000
+  measure_later_every: 200
+
+  # ---- 백래시 측정 방식 (backlash.yaml 과 같은 방식)
+  bl_num_positions: 8          # 출력 한 바퀴를 8곳(45도 간격)으로 나눠 잰다
+  bl_move_speed_cps: 50000    # 위치 사이 이동 속도. 50000 = 출력 약 10도/초
+  bl_settle_s_x10: 10          # 도착 후 대기 (0.1초 단위, 10 = 1초)
+  bl_torque_mag: 30            # 실제 구동기에서 20은 너무 약했고(13카운트) 30에서 파형이 잘 나옴. backlash.yaml 과 같은 값으로 쓸 것
+  bl_flip_ms: 15
+  bl_measure_time_s: 2.0
+  bl_torque_hard_limit: 100
+  bl_max_vibration_travel: 10000   # 출력 약 1.9도. 3000은 225도 위치에서 걸려 멈춤(첫 실기 시험)
+  bl_skip_halves: 4
+  cool_before_measure_c: 0     # 0 = 식히지 않고 바로 측정(온도는 기록됨). 예: 45 = 45도 이하로 식힌 뒤 측정
+
+  # ---- 위치 모드 / 안전
+  position_tolerance: 500
+  max_follow_error: 20000
+  finish_speed_cps: 100000     # 한 바퀴 끝에서 남은 거리를 위치 모드로 맞출 때 속도 (출력 약 20도/초)
+  finish_follow_error: 60000   # 한 바퀴 끝에서 위치 모드로 넘길 때 허용 오차 (출력 약 11.6도)
+  kp: 0
+  kd: 0
+  temp_pause_c: 60             # 이 온도 이상이면 바퀴 사이에서 일시정지
+  temp_resume_c: 50            # 이 온도까지 식으면 재개
+  temp_abort_c: 68             # 이 온도 이상이면 즉시 중단 (70도는 절대 금지)
+  cool_max_min: 90             # 식는 데 이 시간 넘게 걸리면 중단
+
+  # ---- 파일 (실행한 폴더에 저장. 보통 ~/backlash_data 에서 실행)
+  data_dir: "."
+  state_file: endurance_state.txt   # 이어하기용 진행 상황
+  cycle_log: endurance_log.csv      # 사이클마다 한 줄
+  backlash_log: backlash_log.csv    # 백래시 결과 (plot_trend.py 가 읽는 파일)
