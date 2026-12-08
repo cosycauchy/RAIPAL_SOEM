@@ -66,7 +66,7 @@ struct Cfg {
     int    bb_revs         = 2;       // 위 방식에서 한 번 움직이는 거리 (바퀴). 2 = 360도 가속 + 반대 토크로 360도 감속 (총 720도), 1 = 180도 + 180도
     double bb_taper_frac  = 0.08;     // 위 방식에서 감속 끝부분(최고 속도의 이 비율 아래)만 토크를 속도에 비례해 줄임
     int    bb_coast        = 0;       // 1 = 감속 토크를 걸지 않음. 가속 거리(bb_revs/2 바퀴)만큼 가속한 뒤 토크 0으로 놔둬 마찰로 멈추게 함.
-                                      //     멈춘 자리에서 반대 방향으로 같은 방식. 목표 위치로 되돌리지 않음 (회생 확인용)
+                                      //     한 방향만 하고 끝. 목표 위치로 되돌리지 않음 (회생 확인용)
 
     // ---- 종료 조건 / 이어하기
     int    trace_cycles   = 1;        // 처음 N사이클은 모터 움직임을 trace_file 에 기록 (0 = 안 함)
@@ -543,7 +543,8 @@ static bool run_cycle(Rig& r, int32_t origin, CycleStats& cs, double* scales) {
     const int nphase = r.cfg.run_peak ? 2 : 1;
     for (int pi = 0; pi < nphase; ++pi) {
         const auto& ph = phases[pi];
-        for (int k = 0; k < 2; ++k) {
+        const int ndir = r.cfg.bb_coast ? 1 : 2;                 // 관성 정지 방식은 한 방향만
+        for (int k = 0; k < ndir; ++k) {
             if (!pause_if_hot(r, cs.paused_s)) return false;
             RevStats st;
             const int slot = static_cast<int>(&ph - phases) * 2 + k;
