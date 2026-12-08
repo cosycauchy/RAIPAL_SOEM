@@ -19,7 +19,7 @@ endurance_test:
   torque_scale: 0.1            # 정격의 10% (출력 약 1.5 Nm)
   torque_hard_limit: 3400      # 코드가 절대 넘기지 않는 토크
   motor_rated_nm: 0.53         # 화면에 출력 토크 환산해서 보여줄 때만 사용
-  cruise_rpm_out: 45           # 일정 속도 구간의 출력축 속도. 80 rpm 에서는 감속 때 회생 전압이 올라 드라이버가 꺼짐 (PSU 42 V 로 사용)
+  cruise_rpm_out: 20           # 이 설정(full_rev_torque: 1)에서는 안 씀. abort_rpm_out 보다 작아야 해서 낮춤
   abort_rpm_out: 30            # 이 속도를 넘으면 즉시 정지 (예상 16 rpm, 시운전이라 낮게)
   cruise_kp: 500               # 일정 속도 구간에서 속도를 유지하려고 거는 토크의 세기 (마찰 보상)
   cruise_torque_max: 100       # 그 토크의 최대값 (약 1.5 Nm)
