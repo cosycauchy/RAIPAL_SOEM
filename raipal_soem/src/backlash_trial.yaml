@@ -1,0 +1,33 @@
+# backlash_trial.yaml — 15 kg×2 원판을 단 뒤 처음 돌리는 시운전 (backlash.yaml 보다 살살)
+#
+# 하는 일:
+#   [1/2] 0도: 이동 없이 그 자리에서 진동만 2초 (원판은 거의 안 움직임, 기어 틈만 왔다 갔다)
+#   [2/2] 45도: 출력 약 5도/초로 천천히 45도 돌린 뒤 진동 2초
+# 둘 다 문제없으면 backlash.yaml (8곳, 한 바퀴) 로 본 측정
+#
+# 토크 단위: 1000 = 정격 토크 (모터 0.53 Nm = 출력 15 Nm)
+# 위치 단위: 모터 엔코더 카운트
+
+backlash_test:
+  gear_ratio: 28.35
+  counts_per_rev: 65536
+
+  num_positions: 8          # 45도 간격은 본 측정과 같게
+  positions_to_run: 2       # 앞의 2곳(0도, 45도)만
+  move_speed_cps: 25000     # 출력 약 5도/초 (본 측정의 절반)
+  position_tolerance: 500
+  settle_s: 2.0             # 무거워졌으니 멈출 때까지 더 기다림
+
+  torque_mag: 30            # 정격 3% (출력 약 0.45 Nm). 본 측정과 같은 값
+  flip_ms: 15
+  measure_time_s: 2.0
+  period_us: 500
+
+  kp: 0
+  kd: 0
+
+  # ---- 안전 (본 측정보다 빡빡하게) ----
+  max_vibration_travel: 5000  # 출력 약 1도
+  max_follow_error: 8000      # 출력 약 1.6도
+  temp_limit_c: 50
+  torque_hard_limit: 50       # 정격 5%

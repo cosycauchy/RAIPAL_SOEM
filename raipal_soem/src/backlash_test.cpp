@@ -39,6 +39,7 @@ struct Cfg {
     double gear_ratio        = 28.35;
     int    counts_per_rev    = 65536;   // 모터 엔코더 1회전 카운트 (선배 코드로 추정, 확인 필요)
     int    num_positions     = 4;       // 출력 한 바퀴를 몇 곳으로 나눠 잴지
+    int    positions_to_run  = 0;       // 그중 앞에서부터 몇 곳만 잴지 (0 = 전부). 시운전용
     double move_speed_cps    = 50000;   // 위치 이동 속도 [카운트/초]. 50000 = 출력 약 10도/초
     int    position_tolerance= 500;     // 목표 위치 도착 판정 [카운트]
     double settle_s          = 1.0;     // 도착 후 기다리는 시간
@@ -59,7 +60,7 @@ static Cfg load_cfg(const char* path) {
     if (!n) { std::fprintf(stderr, "Config error: 'backlash_test' 항목이 없음\n"); std::exit(2); }
     Cfg c;
 #define RD(key, type) if (n[#key]) c.key = n[#key].as<type>()
-    RD(gear_ratio, double); RD(counts_per_rev, int); RD(num_positions, int);
+    RD(gear_ratio, double); RD(counts_per_rev, int); RD(num_positions, int); RD(positions_to_run, int);
     RD(move_speed_cps, double); RD(position_tolerance, int); RD(settle_s, double);
     RD(torque_mag, int); RD(flip_ms, int); RD(measure_time_s, double); RD(period_us, int);
     RD(kp, uint16_t); RD(kd, uint16_t);
@@ -71,6 +72,7 @@ static Cfg load_cfg(const char* path) {
                      c.torque_mag, c.torque_hard_limit);
         std::exit(2);
     }
+    if (c.positions_to_run <= 0 || c.positions_to_run > c.num_positions) c.positions_to_run = c.num_positions;
     if (c.num_positions < 1 || c.flip_ms < 1 || c.period_us < 100 || c.move_speed_cps <= 0) {
         std::fprintf(stderr, "Config error: 값 범위 확인 (num_positions, flip_ms, period_us, move_speed_cps)\n");
         std::exit(2);
@@ -214,12 +216,12 @@ int main(int argc, char** argv) {
         const int32_t origin = r.fb.pos;
         const double out_rev = cfg.counts_per_rev * cfg.gear_ratio;   // 출력 1바퀴 = 모터 카운트
         const auto t0 = clk::now();
-        for (int i = 0; r.err.empty() && i < cfg.num_positions; ++i) {
+        for (int i = 0; r.err.empty() && i < cfg.positions_to_run; ++i) {
             int32_t target = origin + static_cast<int32_t>(std::lround(out_rev * i / cfg.num_positions));
-            std::printf("[%d/%d] 위치 %d 로 이동 (출력 %.0f도)\n", i + 1, cfg.num_positions,
+            std::printf("[%d/%d] 위치 %d 로 이동 (출력 %.0f도)\n", i + 1, cfg.positions_to_run,
                         target, 360.0 * i / cfg.num_positions);
             if (!move_to(r, target)) break;
-            std::printf("[%d/%d] 진동 측정 %.1f초\n", i + 1, cfg.num_positions, cfg.measure_time_s);
+            std::printf("[%d/%d] 진동 측정 %.1f초\n", i + 1, cfg.positions_to_run, cfg.measure_time_s);
             if (!vibrate(r, i, csv, t0)) break;
         }
 

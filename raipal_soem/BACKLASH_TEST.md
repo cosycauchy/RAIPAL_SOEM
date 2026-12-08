@@ -41,9 +41,15 @@
 
 ## 돌리는 순서
 1. `endurance_test --one-rev` 로 `counts_per_rev`(현재 65536, 추정값) 확인
-2. `backlash_test` 로 0사이클 백래시 (`src/backlash.yaml`)
-3. `endurance_bb_trial.yaml` (토크 20%, 3사이클)로 시운전, 감속 때 PSU 전압 확인
-4. 회생 처리 방법이 정해지면 `endurance_bb.yaml` 로 본 시험
+2. `backlash_test` 시운전 (`src/backlash_trial.yaml`): 0도 제자리 진동 → 45도로 약 5도/초 이동 → 진동.
+   15 kg×2 원판 단 뒤 처음 돌리는 것이라 안전 한계를 본 측정보다 빡빡하게 둠
+3. 이상 없으면 `backlash_test` 로 0사이클 백래시 (`src/backlash.yaml`, 8곳 한 바퀴)
+4. `endurance_bb_trial.yaml` (토크 20%, 3사이클)로 시운전, 감속 때 PSU 전압 확인
+5. 회생 처리 방법이 정해지면 `endurance_bb.yaml` 로 본 시험
+
+## 진행 기록
+- 2026-12-08: EtherCAT 연결 확인 (`enx1c860b2bc13c`, 100 Mb/s, 슬레이브 1대 `dongdrive_app`, SAFE-OP 정상).
+  backlash 시운전 설정(`backlash_trial.yaml`) 준비, 실기 실행 전
 
 ## 아직 안 정해진 것
 - 드라이버 OVP 전압, 내장 회생저항, 버스 용량 (사수·선배에게 물을 것)
